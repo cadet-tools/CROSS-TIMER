@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stadiona Pro Tiesnesis</title>
+    <style>
+        :root {
+            --bg: #020617; --card: #1e293b; --primary: #3b82f6; 
+            --success: #22c55e; --warning: #f59e0b; --danger: #ef4444; --text: #f8fafc;
+        }
+
+        * { box-sizing: border-box; font-family: -apple-system, sans-serif; }
+
+        body, html {
+            height: 100dvh; margin: 0; padding: 0;
+            overflow: hidden; background: var(--bg); color: var(--text);
+        }
+
+        .app-container { display: flex; flex-direction: column; height: 100dvh; padding: 6px; }
+
+        .header {
+            flex: 0 0 auto; display: flex; justify-content: space-between;
+            align-items: center; padding: 2px 5px; margin-bottom: 5px;
+        }
+
+        #setup-view { flex: 0 0 auto; background: var(--card); padding: 10px; border-radius: 10px; }
+
+        .input-row { display: grid; grid-template-columns: 1fr 2fr 1.5fr; gap: 5px; margin-bottom: 5px; }
+        input, select, textarea { 
+            background: #0f172a; border: 1px solid #475569; color: white; 
+            padding: 8px; border-radius: 6px; font-size: 14px; width: 100%;
+        }
+
+        details { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px; margin-bottom: 10px; font-size: 13px; }
+        summary { font-weight: bold; color: var(--primary); outline: none; cursor: pointer; }
+        .db-info { color: var(--success); margin: 5px 0; font-weight: bold; }
+
+        #race-view { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+
+        .main-timer {
+            flex: 0 0 auto; font-family: monospace; font-size: 2.5rem;
+            font-weight: 800; color: var(--success); text-align: center; margin-bottom: 5px; line-height: 1;
+        }
+
+        .grid-container {
+            flex: 1 1 auto; display: grid; gap: 6px;
+            grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(5, 1fr); min-height: 0;
+        }
+
+        .runner-btn {
+            background: var(--card); border: 2px solid #334155; border-radius: 8px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            position: relative; touch-action: manipulation;
+        }
+        .runner-btn:active { background: #334155; transform: scale(0.98); }
+        .runner-btn.last-lap { border-color: var(--warning); background: #422006; animation: pulse 1s infinite; }
+
+        .nr { font-size: 1.8rem; font-weight: 900; line-height: 1; margin: 2px 0; }
+        .name { font-size: 0.75rem; color: #cbd5e1; max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .laps-info { font-size: 0.9rem; font-weight: bold; color: var(--primary); }
+        .last-lap .laps-info { color: var(--warning); }
+
+        .undo-btn {
+            position: absolute; top: 4px; right: 4px; background: #475569;
+            border: none; color: white; border-radius: 4px; font-size: 0.6rem; padding: 5px;
+        }
+
+        .results-panel {
+            flex: 0 0 25vh; background: var(--card); border-radius: 10px; padding: 8px;
+            margin-top: 5px; overflow-y: auto;
+        }
+
+        .btn {
+            background: var(--primary); color: white; border: none; padding: 10px;
+            border-radius: 6px; font-weight: bold; width: 100%; font-size: 14px;
+        }
+
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th { text-align: left; color: #94a3b8; padding-bottom: 5px; }
+        td { border-bottom: 1px solid #334155; padding: 5px 0; }
+        .hidden { display: none !important; }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+            70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="header">
+        <span style="font-weight:900; color:var(--primary); font-size: 1.1rem;">⏱️ STADIONA PRO</span>
+        <button onclick="resetAll()" style="background:none; border:none; color:var(--danger); font-size:12px; padding:5px;">Dzēst datus</button>
+    </div>
+
+    <div id="setup-view">
+        
+        <details>
+            <summary>🗃️ Dalībnieku bāze (Excel imports)</summary>
+            <div class="db-info" id="dbCount">Bāzē: 0 dalībnieki</div>
+            <textarea id="excelPaste" rows="3" placeholder="Ielīmē sarakstu: Vārds, Distance&#10;Piemēram:&#10;Jānis Bērziņš   1000&#10;Anna Koka       3000"></textarea>
+            <button class="btn" style="background:#16a34a; padding:6px; margin-top:5px;" onclick="importExcel()">Saglabāt bāzē</button>
+        </details>
+
+        <datalist id="db-names"></datalist>
+
+        <div class="input-row">
+            <input type="number" id="pNum" placeholder="Nr" inputmode="numeric">
+            <input type="text" id="pName" placeholder="Vārds (Meklēt)" list="db-names" oninput="autoFillDistance()" autocomplete="off">
+            <select id="pDist">
+                <option value="5">1000m (5r)</option>
+                <option value="8">1500m (8r)</option>
+                <option value="10">2000m (10r)</option>
+                <option value="15">3000m (15r)</option>
+            </select>
+        </div>
+        <div style="display:flex; gap:5px;">
+            <button class="btn" onclick="addRunner()">+ Pievienot startam</button>
+            <button class="btn" style="background:#475569; width:30%;" onclick="clearWaitlist()">Notīrīt</button>
+        </div>
+        <div id="waitlist" style="font-size:12px; margin-top:8px; color:#94a3b8; min-height: 15px;"></div>
+        <button id="startBtn" class="btn" style="background:var(--success); margin-top:8px; font-size: 16px;" onclick="startRace()" disabled>SĀKT STARTU</button>
+    </div>
+
+    <div id="race-view" class="hidden">
+        <div class="main-timer" id="timer">00:00.0</div>
+        <div class="grid-container" id="runnerGrid"></div>
+        <button class="btn" style="background:#475569; margin-top:6px; padding: 8px;" onclick="stopRace()">Pabeigt skrējienu</button>
+    </div>
+
+    <div class="results-panel" id="results-view">
+        <table id="resultsTable">
+            <thead><tr><th>Nr</th><th>Vārds</th><th>Dist</th><th>Laiks</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <button class="btn" style="background:#334155; margin-top:10px; padding: 8px;" onclick="downloadCSV()">Lejupielādēt CSV</button>
+    </div>
+</div>
+
+<script>
+    let activeRunners = [];
+    let results = JSON.parse(localStorage.getItem('raceResults')) || [];
+    let database = JSON.parse(localStorage.getItem('runnerDBNames')) || [];
+    let startTime = null;
+    let timerInterval = null;
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playBeep(freq, duration, type = 'square') {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.value = freq;
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // --- Atjaunota datubāzes loģika ---
+    function updateDBCount() {
+        document.getElementById('dbCount').innerText = `Bāzē: ${database.length} dalībnieki`;
+        const dl = document.getElementById('db-names');
+        dl.innerHTML = database.map(r => `<option value="${r.name}">`).join('');
+    }
+
+    function importExcel() {
+        const text = document.getElementById('excelPaste').value;
+        const lines = text.split('\n');
+        let added = 0;
+        
+        // Dzēšam veco bāzi, lai nepārklātos ar neprecīziem datiem
+        database = []; 
+
+        lines.forEach(line => {
+            const parts = line.split(/[\t,;]+/).map(s => s.trim()).filter(s => s);
+            if (parts.length > 0) {
+                let name = "";
+                let laps = 5; // Noklusējums 1000m
+
+                // Pārbaudām, vai ielīmēts ar ciparu (numuru) sākumā, lai to ignorētu
+                if (!isNaN(parts[0]) && parts.length >= 2) {
+                    name = parts[1];
+                    if (parts[2]) {
+                        if (parts[2].includes('1500')) laps = 8;
+                        else if (parts[2].includes('2000')) laps = 10;
+                        else if (parts[2].includes('3000')) laps = 15;
+                    }
+                } else {
+                    name = parts[0];
+                    if (parts[1]) {
+                        if (parts[1].includes('1500')) laps = 8;
+                        else if (parts[1].includes('2000')) laps = 10;
+                        else if (parts[1].includes('3000')) laps = 15;
+                    }
+                }
+
+                if (name) {
+                    database.push({ name, laps });
+                    added++;
+                }
+            }
+        });
+
+        localStorage.setItem('runnerDBNames', JSON.stringify(database));
+        updateDBCount();
+        document.getElementById('excelPaste').value = '';
+        alert(`Veiksmīgi atjaunināta bāze ar ${added} dalībniekiem!`);
+    }
+
+    function autoFillDistance() {
+        const inputName = document.getElementById('pName').value;
+        const found = database.find(r => r.name === inputName);
+        
+        if (found) {
+            document.getElementById('pDist').value = found.laps;
+        }
+    }
+
+    // --- Pārējā loģika ---
+    function clearWaitlist() {
+        activeRunners = [];
+        renderWaitlist();
+        document.getElementById('startBtn').disabled = true;
+    }
+
+    function distName(clicks) {
+        if(clicks == 5) return '1000m';
+        if(clicks == 8) return '1500m';
+        if(clicks == 10) return '2000m';
+        if(clicks == 15) return '3000m';
+        return clicks + ' reizes';
+    }
+
+    function addRunner() {
+        const num = document.getElementById('pNum').value;
+        const name = document.getElementById('pName').value;
+        const laps = parseInt(document.getElementById('pDist').value);
+        if(!num || !name || activeRunners.length >= 10) return;
+        
+        if(activeRunners.some(r => r.num === num)) {
+            alert("Šis numurs jau skrien šajā startā!");
+            return;
+        }
+        
+        activeRunners.push({ num, name, totalLaps: laps, lapsDone: 0, finished: false });
+        document.getElementById('pNum').value = '';
+        document.getElementById('pName').value = '';
+        document.getElementById('startBtn').disabled = false;
+        renderWaitlist();
+        document.getElementById('pNum').focus();
+    }
+
+    function renderWaitlist() {
+        document.getElementById('waitlist').innerText = "Gatavi: " + activeRunners.map(r => "#" + r.num).join(", ");
+    }
+
+    function startRace() {
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('race-view').classList.remove('hidden');
+        document.getElementById('results-view').style.flex = "0 0 20vh";
+        startTime = Date.now();
+        timerInterval = setInterval(updateTimer, 100);
+        renderGrid();
+    }
+
+    function updateTimer() {
+        const diff = (Date.now() - startTime) / 1000;
+        const m = Math.floor(diff / 60);
+        const s = (diff % 60).toFixed(1);
+        document.getElementById('timer').innerText = `${m.toString().padStart(2, '0')}:${s.padStart(4, '0')}`;
+    }
+
+    function renderGrid() {
+        const grid = document.getElementById('runnerGrid');
+        grid.innerHTML = '';
+        activeRunners.forEach(r => {
+            if(r.finished) return;
+            const isLastLap = (r.totalLaps - r.lapsDone) === 1;
+            const div = document.createElement('div');
+            div.className = `runner-btn ${isLastLap ? 'last-lap' : ''}`;
+            div.innerHTML = `
+                <button class="undo-btn" onclick="undoLap(event, '${r.num}')">Atcelt</button>
+                <div class="name">${r.name}</div>
+                <div class="nr">${r.num}</div>
+                <div class="laps-info">${r.lapsDone}/${r.totalLaps}</div>
+            `;
+            div.onclick = (e) => { if(e.target.tagName !== 'BUTTON') recordLap(r.num); };
+            grid.appendChild(div);
+        });
+    }
+
+    function recordLap(num) {
+        const r = activeRunners.find(x => x.num === num);
+        r.lapsDone++;
+        
+        if (navigator.vibrate) navigator.vibrate(50);
+
+        if(r.lapsDone >= r.totalLaps) {
+            r.finished = true;
+            playBeep(900, 0.6, 'sawtooth'); 
+            const time = document.getElementById('timer').innerText;
+            saveResult(r, time);
+        } else {
+            const isLast = (r.totalLaps - r.lapsDone) === 1;
+            playBeep(isLast ? 600 : 400, 0.15, 'square'); 
+        }
+        renderGrid();
+    }
+
+    function undoLap(e, num) {
+        e.stopPropagation();
+        const r = activeRunners.find(x => x.num === num);
+        if(r.lapsDone > 0) { r.lapsDone--; r.finished = false; renderGrid(); }
+    }
+
+    function saveResult(r, time) {
+        results.push({ num: r.num, name: r.name, dist: distName(r.totalLaps), time });
+        localStorage.setItem('raceResults', JSON.stringify(results));
+        renderResults();
+    }
+
+    function renderResults() {
+        const tbody = document.querySelector('#resultsTable tbody');
+        tbody.innerHTML = '';
+        [...results].reverse().forEach(r => {
+            tbody.innerHTML += `<tr><td>${r.num}</td><td>${r.name}</td><td>${r.dist}</td><td>${r.time}</td></tr>`;
+        });
+    }
+
+    function stopRace() {
+        if(!confirm("Pabeigt un atgriezties pie pievienošanas?")) return;
+        clearInterval(timerInterval);
+        activeRunners = [];
+        document.getElementById('race-view').classList.add('hidden');
+        document.getElementById('setup-view').classList.remove('hidden');
+        document.getElementById('results-view').style.flex = "0 0 40vh";
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('waitlist').innerText = '';
+    }
+
+    function resetAll() {
+        if(confirm("Vai tiešām DZEST VISUS datus? Šo darbību nevar atsaukt!")) { 
+            localStorage.clear(); location.reload(); 
+        }
+    }
+
+    function downloadCSV() {
+        let csv = "\uFEFFNr,Vārds,Distance,Laiks\n";
+        results.forEach(r => csv += `${r.num},${r.name},${r.dist},${r.time}\n`);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "Stadiona_Rezultati.csv";
+        a.click();
+    }
+
+    window.onload = () => {
+        renderResults();
+        updateDBCount();
+    };
+</script>
+</body>
+</html>
